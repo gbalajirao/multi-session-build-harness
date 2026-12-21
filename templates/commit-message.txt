@@ -1,0 +1,8 @@
+<Short subject: what changed>
+
+<Why, in a sentence or two.>
+
+Review: <full|light>. <What the reviewer read and found; that the full check passed.>
+Reviewed-by: <reviewer>
+Review-tree: <tree id>
+Review-patch: <patch id>

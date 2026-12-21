@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Blocks the commit unless the fast checks pass (the full check runs before a push). See scripts/precommit.sh.
+# The script is found beside this hook, not at the work tree's top: the landing lease's throwaway worktree
+# (scripts/lease.mjs) has no files of its own.
+exec "$(dirname "$0")/../scripts/precommit.sh"

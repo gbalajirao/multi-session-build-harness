@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A WIP snapshot push (refs/heads/harness/*-wip*) runs a landing's secret scan first: the pinned
+# gitleaks and the built-in scan over the commits being pushed, refused on any hit
+# (scripts/wip-scan.mjs). Any other ref passes at once. git's ref lines come on stdin.
+# The script is found beside this hook, not at the work tree's top (the lease worktree has none).
+exec node "$(dirname "$0")/../scripts/wip-scan.mjs" --pre-push "$1"

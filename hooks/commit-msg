@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Refuses a commit without an independent review of exactly what is staged.
+# The script is found beside this hook, not at the work tree's top (the lease worktree has none).
+exec node "$(dirname "$0")/../scripts/check-review.mjs" --commit-msg "$1"

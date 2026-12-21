@@ -1,0 +1,48 @@
+{
+  "_note": "The limits the scripts carry as constants, gathered in one place. The scripts in this folder do not read this file; it is here so you can see every number you will have to choose.",
+  "timeZone": "Etc/UTC",
+  "lease": {
+    "branch": "harness/lease",
+    "leaseMinutes": 40,
+    "maxMinutesWithRenewal": 80,
+    "turnMinutes": 2,
+    "waitStaysLiveHours": 4,
+    "clockSkewMinutes": 5,
+    "readyAtMostCommitsBehind": 3,
+    "readyAtMostMinutesBehind": 130
+  },
+  "lander": { "branch": "harness/land", "pollSeconds": 20, "renewWhenUnderMinutes": 10, "checkNeedsMinutes": 35 },
+  "reviewBudget": {
+    "unitsPerSessionPerDay": 12,
+    "unitsInAHeavyPeriod": 16,
+    "fullReviewUnits": 2,
+    "lightReviewUnits": 1,
+    "outside": ["sweep commits", "fixes for a high finding"]
+  },
+  "pushCapsBeforeTheBudget": { "perSessionPerDay": 6, "inAllPerDay": 12 },
+  "sweeps": { "hours": [8, 20] },
+  "watchdog": {
+    "everyHours": 2,
+    "silentAfterHours": 2,
+    "noLandingAfterHours": 8,
+    "decisionStillReceivedAfterHours": 2,
+    "missedTurnsFlagged": 3,
+    "queueStaleAfterMinutes": 60,
+    "aliveTooLongHours": 50
+  },
+  "rotation": { "atSweepNumber": 2, "aboutHours": 48 },
+  "inbox": { "capLines": 300, "archiveAfterHours": 24 },
+  "findings": { "archiveClosedAfterDays": 3 },
+  "reviewTriggers": {
+    "securityEveryDays": 2,
+    "architecture": { "commits": 100, "fileLines": 600, "fileGrowth": 0.25, "checkSlowdown": 0.2, "days": 10 },
+    "usability": { "userFacingCommits": 15, "localisedLinesChanged": 10, "days": 10 }
+  },
+  "sessions": {
+    "A": { "role": "operations lead", "standing": true },
+    "B": { "role": "builder", "standing": true },
+    "D": { "role": "builder", "standing": true },
+    "H": { "role": "release builder", "standing": false, "listingLapses": "<date>" },
+    "I": { "role": "on call", "standing": true }
+  }
+}
