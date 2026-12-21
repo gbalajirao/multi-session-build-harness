@@ -1,4 +1,4 @@
-# Harness engineering: a reference harness for a build run by several AI coding sessions
+# Multi-session build harness: a reference harness for a build run by several AI coding sessions
 
 This folder is a reference copy of the working rules and scripts that let several AI coding
 sessions build one codebase at the same time, with one person deciding. It is here to be read and
@@ -31,6 +31,44 @@ are files on main, and the clock is two scheduled sweeps a day and a two-hourly 
 Start with `docs/01-how-a-change-reaches-main.md`. Then read `docs/08-day-one-decisions.md`
 before you copy anything: most of what took longest here was deciding late what could have been
 decided on the first day.
+
+## Setting it up in your own repository
+
+There is no installer. Adopting the harness means copying its parts in this order and writing the
+pieces that are described here but not included.
+
+1. **Decide first.** Go through `docs/08-day-one-decisions.md` and write your answers down: the
+   sessions and their letters, who may edit the rules, the lanes, the lease's numbers, one time
+   zone, and what never enters the repository.
+2. **Put the rules where the sessions read them.** Copy `rules/CONTRIBUTING-core.md` into your
+   contribution rules and `rules/AGENT-NOTES.md` into the file your coding tool loads first.
+   Replace the letters, commands and limits with your own.
+3. **Create the shared files** from `templates/`: the decisions log, the inbox, the sessions list,
+   the findings table, the session-start page, the handoff note, the review brief and the commit
+   message. `templates/README.md` says where the real shapes are stricter.
+4. **Try the lease.** It is the one script here that runs by itself. Copy `scripts/lease.mjs` into
+   a clone that has a remote, then:
+
+   ```
+   echo A > .harness-session              # this session's letter; keep the file out of git
+   export HARNESS_SESSION_ID=session_demo1
+   node scripts/lease.mjs status          # the lease: free
+   node scripts/lease.mjs take            # held for 40 minutes, on the branch harness/lease
+   node scripts/lease.mjs release
+   ```
+
+   This was tried once, on Node 22, against an empty remote. Then make the changes listed in
+   `scripts/README.md` under "What to change in the two scripts".
+5. **Write the gate.** You need three things of your own: the full check, a push script that is
+   the only way to main, and the review check behind the `commit-msg` hook.
+   `docs/01-how-a-change-reaches-main.md`, `docs/04-review-rules.md` and `scripts/README.md`
+   describe each. Only then turn the hooks on with `git config core.hooksPath hooks`: as shipped
+   they call scripts that are not in this folder, and every commit would fail.
+6. **Protect main the same day,** and schedule the two sweeps and the watchdog
+   (`docs/06-sweeps-watchdog-rotation.md`).
+7. **Add the background lander last.** `scripts/land.mjs` needs your push script, your check and
+   the helpers `scripts/README.md` lists. Until then a session lands by itself: take the lease,
+   rebase, check, push, release.
 
 ## How to read the scripts
 
@@ -88,9 +126,11 @@ that are not included; `scripts/README.md` lists them.
 
 ## Limits worth knowing before you adopt it
 
-- **Verification is the main cost.** The full check here takes about 25 minutes, a landing with
-  its re-check has taken up to 80, and a session that finds main has moved runs the check again.
-  Most of the later rules exist to avoid a second run that would prove nothing new.
+- **Verification is the main cost.** On the project this came from, the full check takes 25 to 40
+  minutes, and a landing with its re-check has taken up to 80. Those are that project's numbers
+  and yours will differ. What carries over is that when main moves under a waiting change, a
+  check may have to run again, and most of the later rules exist to avoid a second run that would
+  prove nothing new.
 - **The rules grew by amendment.** The private rules are long because each incident added a
   sentence. `rules/` is the core with the history taken out; expect to grow your own.
 - **Sessions cannot be trusted to message each other in time.** Messages between sessions arrived
