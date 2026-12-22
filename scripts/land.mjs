@@ -19,7 +19,7 @@
  *
  *   1. puts HEAD's commit (read once, first, and fixed from then) in its own worktree,
  *      `<git dir>/harness-land/tree` on the branch `harness/land`, so the session's own checkout is
- *      never touched; copies `.harness-session`, `.harness-born` and `.harness-check` into it and
+ *      never touched; copies `.harness-session`, `.harness-id`, `.harness-born` and `.harness-check` into it and
  *      installs the dependencies there (`pnpm install --offline --frozen-lockfile`); then refuses
  *      unless that commit is ready to join the queue (lease.mjs `readiness`: a passing
  *      `.harness-check` for its tree on a recent origin/main);
@@ -64,7 +64,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import {
   closeSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -77,8 +76,10 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clearInterval, setInterval } from 'node:timers';
 import { setTimeout as delay } from 'node:timers/promises';
+import { refreshInputs } from './land-inputs.mjs';
 import { describe as describeHolder, holder as defaultCheckHolder } from './check-lock.mjs';
 import {
+  sameOwner,
   readTip,
   readiness,
   release,
@@ -108,9 +109,6 @@ export const LAND_BRANCH = 'harness/land';
 /** Why a lander stops when the install after a rebase fails. */
 export const REINSTALL_FAILED =
   "pnpm install --frozen-lockfile failed in the lander's worktree after the rebase (a dependency change from main?); run pnpm install in the clone, then pnpm land again";
-/** The untracked files a push reads from the checkout's root. */
-const CARRIED = ['.harness-session', '.harness-born', '.harness-check'];
-
 const git = (cwd, args) =>
   spawnSync('git', ['--no-replace-objects', ...args], { cwd, encoding: 'utf8' });
 const out = (cwd, args) => {
@@ -316,7 +314,7 @@ export async function land({
     try {
       const tip = readTip(wt, remote);
       const held = stateOf(tip.history, clock(), tip.records).holder;
-      if (!held || held.session !== who.session) return 'not held';
+      if (!held || !sameOwner(held, who)) return 'not held';
       if (held.expires - clock() >= underMs) return null;
       const renewed = take(wt, who, clock(), remote, { renewOnly: true });
       log(`land: renewing the lease ${when}: ${renewed.ok ? 'renewed' : renewed.why}`);
@@ -361,8 +359,10 @@ export async function land({
   mkdirSync(dir, { recursive: true });
   const made = prepareWorktree(top, wt, sha);
   if (made !== true) return giveUp(made);
-  for (const f of CARRIED) {
-    if (existsSync(join(top, f))) copyFileSync(join(top, f), join(wt, f));
+  try {
+    refreshInputs(top, wt, who);
+  } catch (error) {
+    return giveUp(`cannot refresh landing inputs: ${error.message}`);
   }
   if (!(await steps.install(wt, stop))) {
     return stopped() ?? giveUp('the dependencies would not install in its worktree');
@@ -399,7 +399,7 @@ export async function land({
   // it back, and take a fresh lease in turn.
   try {
     const tip = readTip(wt, remote);
-    if (stateOf(tip.history, clock(), tip.records).holder?.session === who.session) {
+    if (sameOwner(stateOf(tip.history, clock(), tip.records).holder, who)) {
       log(
         `land: this session holds a lease an earlier lander left: ${letGo(wt, who, clock(), remote, { queue: false })}.`,
       );
@@ -684,8 +684,8 @@ export function statusOf(cwd, who, { remote = 'origin', now = Date.now(), tail =
   try {
     const tip = readTip(cwd, remote);
     const state = stateOf(tip.history, now, tip.records);
-    const mine = state.holder?.session === who.session;
-    const place = state.waiters.findIndex((w) => w.session === who.session);
+    const mine = sameOwner(state.holder, who);
+    const place = state.waiters.findIndex((w) => sameOwner(w, who));
     lines.push(
       mine
         ? `the lease: this session's, until ${new Date(state.holder.expires).toISOString()}`

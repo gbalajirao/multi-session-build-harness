@@ -23,11 +23,17 @@ with findings graded high, medium or low.
 In the commit message, as trailers the `commit-msg` hook checks:
 
 ```
-Review: full. <one paragraph: what was read, what was found, that the check passed>
+Review: full. <review verdict, scope and findings>
 Reviewed-by: <reviewer>
 Review-tree: <tree id the reviewer read>
 Review-patch: <patch id of the diff the reviewer read>
 ```
+
+Record only completed review work in the commit. The full check may run on the staged tree
+before commit or on the committed tree afterwards. Its marker binds a pass to the checked tree
+and base revision. Refuse landing if that evidence is missing,
+failed or stale. The landing record should include the actual check result,
+the final tree, the base and lease ownership at push time.
 
 The patch id lets a review survive a clean rebase: the tree changes, the diff does not. A pure
 append to the decisions log may carry a hash of the appended bytes instead, so its review

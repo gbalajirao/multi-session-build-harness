@@ -1,0 +1,6 @@
+# Per-clone inputs are never shared.
+.harness-session
+.harness-id
+.harness-id.new
+.harness-born
+.harness-check

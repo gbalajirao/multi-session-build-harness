@@ -2,7 +2,7 @@
 
 <Why, in a sentence or two.>
 
-Review: <full|light>. <What the reviewer read and found; that the full check passed.>
+Review: <full|light>. <Reviewer verdict, scope and findings.>
 Reviewed-by: <reviewer>
 Review-tree: <tree id>
 Review-patch: <patch id>

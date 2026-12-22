@@ -1,5 +1,8 @@
 # Handoff: Session <letter>, <date>
 
+Redact before writing. Exclude secrets, personal data and provider IDs. Mark pending approvals
+and any actions that require fresh authorisation in the new session.
+
 ## Where things stand
 
 | Item | State | Where it is (commit or branch) |

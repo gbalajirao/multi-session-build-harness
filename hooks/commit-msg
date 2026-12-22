@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
 # Refuses a commit without an independent review of exactly what is staged.
 # The script is found beside this hook, not at the work tree's top (the lease worktree has none).
+# The standalone lease has its own narrow check. All ordinary commits still
+# require the project's full hook helpers, including when those are absent.
+node "$(dirname "$0")/../scripts/lease.mjs" --hook-commit-msg "$1"
+result=$?
+case "$result" in
+  0) exit 0 ;;
+  3) ;; # ordinary commit
+  *) exit "$result" ;;
+esac
 exec node "$(dirname "$0")/../scripts/check-review.mjs" --commit-msg "$1"

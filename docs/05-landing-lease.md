@@ -19,12 +19,35 @@ wait <letter> <session> <at>
 unwait <letter> <session> <at>
 ```
 
+Ownership and queue positions use the pair of role letter and opaque run ID. Generate once
+per clone with `node scripts/lease.mjs new-id`. The command exclusively creates `.harness-id`
+(mode 0600). Keep the file local. A new shell reads it automatically. A copied pair cannot
+identify its real user, so this protocol assumes cooperating writers.
+
 The newest `lease` or `release` line says who holds it. Taking or releasing is one commit pushed
 without force, so when two sessions race, the second push is refused as not a fast-forward. That
 refusal is the compare-and-swap. No lock server, no database: only git.
 
 Times come from the lines, never from commit dates. A line dated more than five minutes ahead of
 the reader's clock is treated as unreadable.
+
+## Reusing a clone
+
+The private build gave each replacement a fresh clone in a new container. The following
+procedure is a reference addition for teams that must reuse a clone.
+
+1. Stop the outgoing worker, scheduled jobs and lander. Keep the existing role and ID.
+2. Check `node scripts/lease.mjs status`. If the run holds the lease, use `release`. If it
+   is waiting, use `unwait`. Run those commands with the original identity.
+3. Run `node scripts/lease.mjs rotate-id` from the primary checkout. It checks origin and
+   refuses to replace an ID holding the lease or waiting in the queue, even under another
+   letter. A failed remote read leaves the file unchanged.
+4. Record the new letter, start time and ID, register the successor and check its work afresh.
+   Never copy the old ID to another clone.
+
+A normal shell restart needs none of these steps. CLI claims and identity changes share
+a local lock in the common Git directory. If a process dies with `harness-id.lock` present,
+verify the recorded process has stopped and inspect the lease before clearing the stale lock.
 
 ## The numbers
 

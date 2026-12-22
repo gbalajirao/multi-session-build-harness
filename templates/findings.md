@@ -9,5 +9,7 @@ findings are archived by tidy after a few days.
 Severity: **high** blocks a release and is fixed at once, outside the review budget; **medium**
 is fixed before its plan item is ticked; **low** rides the next planned push.
 
-A **decision finding** is a question only the owner can answer. It records the default the build
-carries on with.
+Log a question only the owner can answer as a decision finding. Carry on with the default unless the
+rules require the owner's approval first. Changes to the gate, security, money or anything
+irreversible always require prior owner approval.
+Record the default and its cost.

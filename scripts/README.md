@@ -5,14 +5,15 @@
 | File                          | What it does                                                                                    | Imports that are not in this folder |
 | ----------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `lease.mjs`                   | The landing lease: take, wait, release, status; the queue and the two-minute turn; readiness    | none                                |
+| `land-inputs.mjs` | Refresh the four local inputs in the dedicated landing worktree | none |
 | `land.mjs`                    | The background lander: its own worktree, waits for its turn, rebases, re-checks if needed, pushes | `check-lock`, `race-push`         |
 | `harness.config.example.json` | The main limits the scripts carry as constants, in one place. The scripts do not read it        |                                     |
-| `../hooks/*`                  | `pre-commit`, `commit-msg`, `pre-push`: three one-line hooks                                    | the scripts they call, listed below |
+| `../hooks/*`                  | `pre-commit`, `commit-msg`, `pre-push`: three hook entry points                                    | the scripts they call, listed below |
 
 Read `lease.mjs` first. Its head comment is the specification, and the comment beside
 `READY_BEHIND` is a worked example of how two of its limits were sized from one day's landings.
 
-`land.mjs` calls `push.sh`, the full check and `base-gate.mjs` as child processes, and imports two
+`land.mjs` calls `push.sh`, the full check and `base-gate.mjs` as child processes, and also needs two
 small helpers. None of these helpers is in this folder:
 
 - `check-lock`: one full check per container at a time.
@@ -40,11 +41,12 @@ notes; the lease and the review trailers are the two parts most worth taking fir
 
 ## What to change in the two scripts
 
-1. **Names.** `harness/lease` and `harness/land` are the branch names; `.harness-session`,
-   `.harness-born` and `.harness-check` are untracked files in a clone (the session's letter, its
-   start time, and the record of its last passed check).
-2. **The session id.** `whoAmI` in `lease.mjs` reads the coding tool's session id from the
-   environment. Replace it with whatever names a session in your setup.
+1. **Names.** `harness/lease` and `harness/land` are the branches. Ignore `.harness-session`,
+   `.harness-born`, `.harness-id`, `.harness-id.new` and `.harness-check` in each checkout.
+2. **Run identity.** Generate once per clone with `node scripts/lease.mjs new-id`. This creates
+   `.harness-id` exclusively with mode 0600. Use the printed ID in the register. New shells
+   read the file automatically. The lander checks the role and ID before copying them into its
+   worktree. See [clone reuse](../docs/05-landing-lease.md#reusing-a-clone) for replacements.
 3. **The time zone.** Queue messages print `HH:MM` in local time with a zero offset. Set
    `LOCAL_OFFSET_MS` in `lease.mjs`.
 4. **The check.** `pnpm check:local` and `pnpm install` are run by name, and the lander calls
@@ -55,8 +57,9 @@ notes; the lease and the review trailers are the two parts most worth taking fir
 
 ## The hooks
 
-Set `git config core.hooksPath hooks` to use them, and keep them executable (`chmod +x hooks/*`):
-git ignores a hook that is not. They call `precommit.sh`, `check-review.mjs`
-and `wip-scan.mjs`, which are not in this folder yet, so as shipped they show the shape only. The
-lease's own hook exception (`lease.mjs --hook-pre-commit`, `--hook-commit-msg`) is called from
-inside those scripts.
+The lease commit uses the checkout’s hooks directory explicitly. The pre-commit and commit-msg
+entry points validate the empty lease branch and line format with `lease.mjs`. Ordinary commits
+still need `precommit.sh` and `check-review.mjs`. Pushes need `wip-scan.mjs`. Keep the hooks
+executable. Configure your hook path only after installing and testing those helpers. For linked
+worktrees use an absolute trusted path accessible from every worktree. The demo needs none
+of these project-specific helpers.

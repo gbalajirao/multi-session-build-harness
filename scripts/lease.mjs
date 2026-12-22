@@ -49,7 +49,7 @@
  * come from the lines, never the commit dates. `unwait` is a line of its own, not a `release`, so
  * leaving the queue never moves the instant the lease became free.
  *
- *   node scripts/lease.mjs take | wait | release | unwait | status | --require | --release-quiet | --taken
+ *   node scripts/lease.mjs new-id | rotate-id | take | wait | release | unwait | status | --require | --release-quiet | --taken
  *   node scripts/lease.mjs --hook-pre-commit | --hook-commit-msg <file>   (the git hooks)
  *
  * The hooks (`hooks/`) accept a commit without review only when it is a lease commit: HEAD is the
@@ -59,8 +59,11 @@
  * Lease commits never reach main: `pnpm push` pushes main's history only, which the review check
  * walks.
  */
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +89,11 @@ export const READY_EMAIL = 'lease@harness.invalid';
 export const MISSED_SHOWN_MS = 2 * 60 * 60_000;
 /** How many lease commits are read back from the tip (a day's leases and waits are far fewer). */
 const HISTORY_MAX = 500;
+
+// Compare both fields everywhere, including when replaying the wait history.
+export const sameOwner = (a, b) => !!a && !!b && a.letter === b.letter && a.session === b.session;
+const ownerKey = ({ letter, session }) => `${letter}:${session}`;
+
 const LETTERS = 'A-J';
 const ISO = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z';
 const LEASE_LINE = new RegExp(
@@ -183,7 +191,7 @@ export function stateOf(history, now, records = []) {
   const live = waits.filter((w) => now < w.end);
   // A miss stands only while that wait is still in the queue: a waiter that has since taken the
   // lease, released or left is alive, so its miss is not flagged, nor one from an earlier wait.
-  const current = (m) => live.some((w) => w.session === m.session && w.at === m.waitAt);
+  const current = (m) => live.some((w) => sameOwner(w, m) && w.at === m.waitAt);
   const standing = missed.filter(current);
   const waiters = live
     .sort((x, y) => x.key - y.key || x.at - y.at)
@@ -193,7 +201,7 @@ export function stateOf(history, now, records = []) {
       session,
       at,
       checked,
-      misses: standing.filter((m) => m.session === session).length,
+      misses: standing.filter((m) => sameOwner(m, { letter, session })).length,
     }));
   return {
     holder,
@@ -223,9 +231,9 @@ function timeline(lines, now) {
   for (const p of lines) {
     if (unreadable(p, now)) continue;
     const at = instant(p);
-    const open = live.get(p.session);
+    const open = live.get(ownerKey(p));
     if (open && at < open.end) open.end = at;
-    live.delete(p.session);
+    live.delete(ownerKey(p));
     if (p.kind === 'wait') {
       const w = {
         kind: 'wait',
@@ -237,7 +245,7 @@ function timeline(lines, now) {
         checked: p.checked ?? null,
       };
       waits.push(w);
-      live.set(p.session, w);
+      live.set(ownerKey(p), w);
     } else if (p.kind === 'lease') {
       if (!(p.taken < heldUntil)) {
         if (free !== null && free < p.taken) intervals.push({ from: free, to: p.taken });
@@ -560,15 +568,15 @@ export function take(
   const state = stateOf(tip.history, now, tip.records);
   const held = state.holder;
   // A renewal only (the lander, during a check): never a fresh take or a wait line.
-  if (renewOnly && held?.session !== who.session) {
+  if (renewOnly && !sameOwner(held, who)) {
     return { ok: false, why: 'this session holds no lease to renew' };
   }
-  if (held && held.session !== who.session) {
+  if (held && !sameOwner(held, who)) {
     const why = `Session ${held.letter} (${held.session}) holds the lease until ${iso(held.expires)}`;
     return { ok: false, ...queue(cwd, tip, state, who, now, why, remote, ready) };
   }
   const r = state.reserved;
-  if (!held && r && r.session !== who.session) {
+  if (!held && r && !sameOwner(r, who)) {
     const why = `reserved for Session ${r.letter} (waiting since ${hhmm(r.at)} local time) until ${hhmm(r.until)} local time`;
     return { ok: false, ...queue(cwd, tip, state, who, now, why, remote, ready) };
   }
@@ -591,7 +599,7 @@ function renew(cwd, who, now, remote, { tries, read }) {
     const tip = read(cwd, remote);
     const state = stateOf(tip.history, now, tip.records);
     const held = state.holder;
-    if (!held || held.session !== who.session) {
+    if (!held || !sameOwner(held, who)) {
       return { ok: false, why: 'this session no longer holds the lease (it expired)' };
     }
     // A renewal: allowed once, while the first take's lease (the lease line before it) is this
@@ -600,7 +608,7 @@ function renew(cwd, who, now, remote, { tries, read }) {
     if (
       previous &&
       previous.kind === 'lease' &&
-      previous.session === who.session &&
+      sameOwner(previous, who) &&
       previous.taken === held.taken
     ) {
       return { ok: false, why: 'the lease was renewed once already; release it and take it again' };
@@ -625,7 +633,7 @@ const hhmm = (ms) => new Date(ms + LOCAL_OFFSET_MS).toISOString().slice(11, 16);
  * is said, never fatal.
  */
 function queue(cwd, tip, state, who, now, why, remote, ready) {
-  const mine = state.waiters.find((w) => w.session === who.session);
+  const mine = state.waiters.find((w) => sameOwner(w, who));
   if (mine) return { why: `${why}; in the queue since ${hhmm(mine.at)} local time`, queued: true };
   let author = null;
   if (ready !== null) {
@@ -652,7 +660,7 @@ function queue(cwd, tip, state, who, now, why, remote, ready) {
 export function wait(cwd, who, now, remote = 'origin', { ready = null } = {}) {
   const tip = readTip(cwd, remote);
   const state = stateOf(tip.history, now, tip.records);
-  if (state.holder?.session === who.session) {
+  if (sameOwner(state.holder, who)) {
     return { ok: false, why: 'this session holds the lease: land, or release it' };
   }
   const h = state.holder;
@@ -829,7 +837,7 @@ export function release(
     remote,
     { tries, read },
     {
-      mine: (state) => state.holder?.session === who.session,
+      mine: (state) => sameOwner(state.holder, who),
       none: 'this session holds no lease',
       done: 'released',
       line: `release ${who.letter} ${who.session} ${iso(now)}`,
@@ -852,7 +860,7 @@ export function unwait(
     remote,
     { tries, read },
     {
-      mine: (state) => state.waiters.some((w) => w.session === who.session),
+      mine: (state) => state.waiters.some((w) => sameOwner(w, who)),
       none: 'this session is not in the queue',
       done: 'left the queue',
       line: `unwait ${who.letter} ${who.session} ${iso(now)}`,
@@ -930,7 +938,7 @@ export function statusLines(state, now) {
 /** Why `who` may not land now, or null (`pnpm push`): it must hold an unexpired lease. */
 export function requireProblem(cwd, who, now, remote = 'origin') {
   const held = stateOf(readTip(cwd, remote).history, now).holder;
-  if (held && held.session === who.session) {
+  if (held && sameOwner(held, who)) {
     if (held.expires - now >= MARGIN_MS) return null;
     return "this session's landing lease has under 2 minutes left: renew it (`pnpm lease take`)";
   }
@@ -945,7 +953,7 @@ export function requireProblem(cwd, who, now, remote = 'origin') {
  */
 export function takenAt(cwd, who, now, remote = 'origin') {
   const held = stateOf(readTip(cwd, remote).history, now).holder;
-  if (!held || held.session !== who.session || held.taken > now) return null;
+  if (!held || !sameOwner(held, who) || held.taken > now) return null;
   return held.taken;
 }
 
@@ -990,21 +998,68 @@ export function leaseCommitCheck(cwd, message, author = process.env.GIT_AUTHOR_N
   return { lease: true, problem: null };
 }
 
-/** This session: `{ letter, session }` from `.harness-session` and the coding tool's session id. */
+function checkoutRoot(cwd) {
+  const top = readGit(cwd, ['rev-parse', '--show-toplevel']);
+  if (top.status !== 0 || !top.stdout.trim()) throw new Error('expected a Git checkout');
+  return top.stdout.trim();
+}
+
+function storedId(top) {
+  const path = join(top, '.harness-id');
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile())
+    throw new Error('expected a regular .harness-id file; run new-id once in a fresh clone');
+  const id = readFileSync(path, 'utf8').trim();
+  if (!/^session_[A-Za-z0-9]{1,64}$/.test(id)) throw new Error('invalid .harness-id');
+  return id;
+}
+
+/** Shells share the clone’s identity. Never use a provider ID or an inherited shell value. */
 export function whoAmI(cwd) {
-  const top = readGit(cwd, ['rev-parse', '--show-toplevel']).stdout.trim() || cwd;
-  let letter;
+  const top = checkoutRoot(cwd);
+  let letter = '';
   try {
     letter = readFileSync(join(top, '.harness-session'), 'utf8').trim().toUpperCase();
-  } catch {
-    letter = '';
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
-  const remote = process.env.CLAUDE_CODE_REMOTE_SESSION_ID;
-  const session = remote ? `session_${remote.replace(/^cse_/, '')}` : process.env.HARNESS_SESSION_ID;
   if (!new RegExp(`^[${LETTERS}]$`).test(letter))
     throw new Error('no session letter in .harness-session');
-  if (!/^session_[A-Za-z0-9]{1,64}$/.test(session ?? '')) throw new Error('no session id');
-  return { letter, session };
+  return { letter, session: storedId(top) };
+}
+
+function changeId(cwd, rotate) {
+  const top = checkoutRoot(cwd);
+  const path = join(top, '.harness-id');
+  const id = 'session_' + randomUUID().replaceAll('-', '');
+  const create = (file) => writeFileSync(file, id + '\n', { flag: 'wx', mode: 0o600 });
+  if (!rotate) {
+    try {
+      create(path);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      throw new Error('.harness-id already exists; keep it across shells or use rotate-id for a replacement');
+    }
+    return id;
+  }
+
+  // A role change must not hide a lease or wait held under the previous letter.
+  const old = storedId(top);
+  const tip = readTip(top);
+  if (tip.message !== null && !parseLine(tip.message))
+    throw new Error('cannot verify the lease tip');
+  const state = stateOf(tip.history, Date.now(), tip.records);
+  if (state.holder?.session === old) throw new Error('release the lease before rotating');
+  if (state.waiters.some((w) => w.session === old))
+    throw new Error('leave the queue with unwait before rotating');
+
+  const temp = path + '.new';
+  create(temp);
+  try {
+    renameSync(temp, path);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+  return id;
 }
 
 /** What `--release-quiet` says when the lease could not be given back. */
@@ -1025,7 +1080,33 @@ function main(argv) {
     return r.lease ? 0 : 3;
   }
   const now = Date.now();
+  let lock;
   try {
+    // Serialise identity changes with CLI claims in this clone. A detached lander has
+    // its own lock and must be stopped before reusing the checkout.
+    if (['new-id', 'rotate-id', 'take', 'wait'].includes(cmd)) {
+      const common = readGit(cwd, ['rev-parse', '--git-common-dir']);
+      if (common.status !== 0) throw new Error('expected a Git checkout');
+      const dir = resolve(cwd, common.stdout.trim());
+      const path = join(dir, 'harness-id.lock');
+      try {
+        writeFileSync(path, String(process.pid), { flag: 'wx', mode: 0o600 });
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        throw new Error(
+          'harness-id.lock protects this clone’s identity. Another command may still be running ' +
+            'or a previous command may have died. See “Reusing a clone” in docs/05-landing-lease.md ' +
+            'before clearing the lock.',
+        );
+      }
+      lock = path;
+      if (cmd === 'new-id' || cmd === 'rotate-id') {
+        if (existsSync(join(dir, 'harness-land', 'lock')))
+          throw new Error('stop the lander before changing identity');
+        console.log(changeId(cwd, cmd === 'rotate-id'));
+        return 0;
+      }
+    }
     if (cmd === 'status') {
       const tip = readTip(cwd);
       console.log(statusLines(stateOf(tip.history, now, tip.records), now).join('\n'));
@@ -1072,9 +1153,11 @@ function main(argv) {
     if (cmd === '--release-quiet' || cmd === '--taken') return 0;
     console.error(`lease: ${error.message}`);
     return 1;
+  } finally {
+    if (lock) rmSync(lock, { force: true });
   }
   console.error(
-    'usage: lease.mjs take | wait | release | unwait | status | --require | --release-quiet | --taken',
+    'usage: lease.mjs new-id | rotate-id | take | wait | release | unwait | status | --require | --release-quiet | --taken',
   );
   return 2;
 }

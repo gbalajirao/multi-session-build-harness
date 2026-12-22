@@ -56,6 +56,8 @@ C4 to C8 are the private project's own; keep the slots and write yours.
 
 ## Coordination between sessions
 
+Rules 14 and 15 use numbering specific to this reference.
+
 1. **Identity.** A session writes its letter to an untracked file before anything else.
 2. **Rebase before push, never after.**
 3. **Reviews survive a clean rebase**, through the patch id.
@@ -71,7 +73,17 @@ C4 to C8 are the private project's own; keep the slots and write yours.
 11. **A degraded container stops** and is replaced.
 12. **Silent and stuck sessions are unblocked actively.** A session waiting on another schedules
     its own check-in, at most two hours ahead.
-13. **The decisions log is a write-ahead log** of the owner's instructions.
+13. **Write ahead.**
+    Record the owner's words verbatim and push the entry before acting. Replace only prohibited
+    values such as secrets, real phone numbers, personal identifiers and account or provider IDs
+    with `[redacted: <kind>]`. Note each redaction in the Status line.
+14. **Defaults.**
+    Log a question only the owner can answer as a decision finding. Carry on with the default unless
+    the rules require the owner's approval first. Changes to the gate, security, money or anything
+    irreversible always require prior owner approval.
+15. **Succession.**
+    A successor continues ordinary open work from the log without asking again. For gated actions,
+    the successor must obtain fresh approval from the owner in its own session.
 
 ## Security floor
 

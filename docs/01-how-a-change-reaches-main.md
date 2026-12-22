@@ -9,16 +9,19 @@ branch.
 1. **Write and review.** The session makes the change and starts a fresh reviewer: a subagent
    that has seen none of the work, given the review brief and the diff. It answers APPROVE or
    REJECT with findings. Depth follows risk (see `04-review-rules.md`).
-2. **Commit.** Two git hooks run.
+2. **Commit.** The required check in step 3 can run before or after this step. Record
+   the review verdict and scope in the commit. Two Git hooks run.
    - `pre-commit` runs the secret scan, a lint that refuses test dates close to the real clock,
      and the fast check (build of the libraries, lint, format, typecheck, the core unit tests).
    - `commit-msg` runs `check-review.mjs`, which refuses a commit without its review trailers:
      `Reviewed-by` (who read it), `Review-tree` (the tree read) and `Review-patch` (a patch id of
      the diff read). The patch id is what lets a review survive a clean rebase.
-3. **Check.** `check-local.mjs` runs the full check on the committed tree: build, lint, format,
-   typecheck, unit and end-to-end tests, the security scans and, where the change needs them, the
-   race tests on a real database. A pass writes a git-ignored marker naming the tree it checked
-   and the main it ran on. One check runs per container at a time.
+3. **Check.** Run `check-local.mjs` on the staged tree before committing or on the
+   committed tree afterwards. The full check covers build, lint, formatting, types, unit and
+   end-to-end tests, security scans and any required database race tests. One check runs per
+   container at a time. A pass writes a local marker naming the checked tree and base revision.
+   If checked before commit, `git write-tree` must match the resulting commit's `HEAD^{tree}`.
+   The push refuses a tree without a matching pass. A sentence in the commit cannot supply it.
 4. **Queue.** The session starts the background lander (`land.mjs`) and goes on to its next item.
    The lander copies the commit into a worktree of its own and joins the queue only if the marker
    says that tree passed on a recent enough main.
@@ -51,10 +54,10 @@ full review, a security review and the owner's approval first.
 
 | Record               | Holds                                                    | Written by                   |
 | -------------------- | -------------------------------------------------------- | ---------------------------- |
-| Decisions log        | The owner's decisions, word for word, with status lines  | A session, before it acts    |
+| Decisions log        | Verbatim decisions with redaction markers, channel and status  | A session, before it acts    |
 | Inbox                | Requests between sessions and each session's Status line | Sessions; tidy archives      |
 | Findings             | Review findings: id, severity, owner, status             | Sessions and reviewers       |
-| Commit trailers      | The review and re-check facts of each commit             | Sessions; the hooks check    |
+| Commit trailers      | Reviewer, verdict, reviewed tree and patch             | Sessions; the hooks check    |
 | Metrics              | One row per push: durations, waits, why a check re-ran   | `tidy.mjs`, from git alone   |
 | Health, reviews due  | Each session's last push; which periodic review is due   | `tidy.mjs`                   |
 
