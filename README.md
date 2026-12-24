@@ -1,14 +1,24 @@
-# Multi-session build harness
+# Yoktra
 
-A reference for coordinating AI coding sessions through a shared Git repository. Start with
-the operating rules and templates, or try the standalone landing lease. A lease gives one
-cooperating session a turn to integrate its changes.
+**A Git-based harness for coordinating AI coding sessions.**
+
+Yoktra gives a team of coding agents a shared record of assignments, decisions and
+handovers. Its landing lease lets one cooperating session at a time integrate changes.
+Run the lease locally or adapt the operating rules and templates to your own project.
+
+The name comes from the Sanskrit *yoktra* (योक्त्र), a cord or strap used to fasten things together.
 
 ## Try two sessions locally
 
 Use Node.js 22 or later, Bash and Git with `git worktree add --orphan` support.
-Run from the root of this checkout. No package installation, GitHub access,
-credentials or hook configuration is needed.
+Clone the repository once. If you already have a checkout, start in its root directory.
+
+```sh
+git clone https://github.com/gbalajirao/yoktra.git
+cd yoktra
+```
+
+The demo and tests run offline without package installation, credentials or hook configuration.
 
 ```sh
 node --test --test-name-pattern="^demo:" tests/lease.test.mjs
