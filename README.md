@@ -1,5 +1,7 @@
 # Yoktra
 
+[![CI](https://github.com/gbalajirao/yoktra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gbalajirao/yoktra/actions/workflows/ci.yml)
+
 **A Git-based harness for coordinating AI coding sessions.**
 
 Yoktra gives a team of coding agents a shared record of assignments, decisions and
@@ -203,6 +205,13 @@ that are not included; `scripts/README.md` lists them.
   hours late more than once. Anything that matters goes into a file on main.
 - **A person still does the irreversible steps.** No session holds cloud credentials. A person
   opens a release window, reads the plan and applies it.
+
+## Contributing
+
+Try a [handover experiment](https://github.com/gbalajirao/yoktra/issues/new?template=handover-experiment.yml)
+with two fresh sessions and a made-up task. What did the second session need
+you to explain? See [how to contribute](CONTRIBUTING.md) and our
+[code of conduct](CODE_OF_CONDUCT.md). Please [report vulnerabilities privately](SECURITY.md).
 
 ## Licence
 

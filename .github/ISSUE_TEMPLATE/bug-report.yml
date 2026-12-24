@@ -1,0 +1,27 @@
+name: Bug report
+description: Report unexpected behaviour with a reproducible example.
+body:
+  - type: markdown
+    attributes:
+      value: "This report is public. Use made-up examples only. Omit credentials, private links, customer data and session IDs. Report vulnerabilities privately through SECURITY.md."
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What happened?"
+      description: "Describe what you expected and what you saw."
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Environment"
+      description: "Give the Yoktra tag or commit, OS, Git version and Node.js version."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "How can we reproduce it?"
+      description: "Use a disposable local example. Include any relevant queue order or redacted error."
+    validations:
+      required: true
